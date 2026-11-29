@@ -66,6 +66,7 @@
   .field>span{display:block;font-size:13px;font-weight:600;color:var(--ink2);margin-bottom:6px}
   .field select,.field input{width:100%;padding:13px 12px;border:1.5px solid var(--line);border-radius:12px;background:#fff;font-size:16px}
   .field select:focus,.field input:focus{outline:none;border-color:var(--ink)}
+  .csign{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.4px;padding:2px 8px;border-radius:6px;background:#e6f4fd;color:#0F75BC;border:1px solid #bfe3f8}
   .site-lock{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;border:1.5px dashed #bfe3f8;border-radius:12px;background:#f2f9fe;color:var(--ink);font-size:16px}
   .site-lock svg{width:18px;height:18px;color:#0F75BC}
   .site-lock small{color:#6b7280;font-size:12px;margin-left:auto}
@@ -256,7 +257,9 @@
   .btn.danger{color:var(--out);border-color:#f3c4c4}
   .btn.danger:hover{background:var(--err-bg)}
   .arch{border-left:4px solid var(--otin)}
-  .mgrid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:14px;align-items:start}
+  .mgrid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1.15fr);gap:14px;align-items:start}
+  .btn.sm{padding:5px 9px;font-size:12px}
+  .sitetbl td,.sitetbl th{padding-left:8px;padding-right:8px}
   .mgrid .panel h2{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   @media (max-width:1000px){.mgrid{grid-template-columns:1fr}}
@@ -518,7 +521,7 @@ const to12 = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); 
 const initials = n => String(n).split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 const norm = s => String(s || '').trim().replace(/\s+/g, ' ').toUpperCase();
 const weekStartOf = d => addDays(d, -((d.getDay() - CFG.weekStart + 7) % 7));
-function toast(t) { const el = document.createElement('div'); el.className = 'toast'; el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), 2200); }
+function toast(t) { $$('.toast').forEach(x => x.remove()); const el = document.createElement('div'); el.className = 'toast'; el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), 2200); }
 function loading(t) { $('#app').innerHTML = '<div class="loading"><div class="spin"></div>' + esc(t || 'Loading…') + '</div>'; }
 function copy(text) {
   const done = () => toast('Copied');
@@ -996,7 +999,7 @@ async function loadAdmin(fromLogin) {
 function renderAdmin() {
   const isAdmin = S.user && S.user.role === 'Admin';
   const tabs = [['today', 'Today'], ['week', 'Week'], ['payroll', 'Payroll'], ['master', 'Maintenance'], ['badges', 'QR badges'], ['settings', 'Settings']]
-    .filter(t => isAdmin || ['payroll', 'settings', 'master'].indexOf(t[0]) < 0);
+    .filter(t => isAdmin || ['payroll', 'settings'].indexOf(t[0]) < 0);
   if (!tabs.some(t => t[0] === A.tab)) A.tab = 'today';
   $('#app').innerHTML = '<header class="a-band"><div class="a-top">' + appBrand('Attendance Dashboard') +
     '<div class="tabs">' + tabs.map(t => '<button data-tab="' + t[0] + '"' + (A.tab === t[0] ? ' class="on"' : '') + '>' + t[1] + '</button>').join('') + '</div>' + userChip() + logoImg() + '</div></header>' +
@@ -1462,6 +1465,7 @@ async function loadMaster() {
 function refreshAdminData() { call('getAdminData', A.date, A.date).then(d => { A.data = d; }).catch(() => {}); }
 function renderMaster() {
   const m = A.master || { staff: [], sites: [] }, q = norm(A.mq || '');
+  if (m.readOnly || !(S.user && S.user.role === 'Admin')) return renderMasterView(m, q);
   const staff = m.staff.filter(s => !q || norm(s.name).indexOf(q) >= 0 || norm(s.designation).indexOf(q) >= 0);
   const base = (m.appUrl || BOOT.appUrl || '').split('?')[0];
   const linkOk = s => base && String(s.link || '').indexOf(base) === 0 && String(s.link).indexOf('?badge=') > 0;
@@ -1474,16 +1478,17 @@ function renderMaster() {
         '<td class="num tnum">' + peso(s.rate) + '</td><td class="num tnum">' + peso(s.hourly) + (s.hourlyFormula ? ' <span class="tiny" title="Calculated by a formula in the sheet">ƒ</span>' : '') + '</td>' +
         '<td class="num tnum">' + peso(s.otRate) + (s.otFormula ? ' <span class="tiny" title="Calculated by a formula in the sheet">ƒ</span>' : '') + '</td>' +
         '<td>' + (linkOk(s) ? '<span class="pill st-onsite"><span class="dot"></span>App</span>' : '<span class="pill st-ot" title="' + esc(s.link) + '"><span class="dot"></span>Old/none</span>') + '</td>' +
-        '<td><button class="btn" data-we="' + m.staff.indexOf(s) + '">Edit</button></td></tr>').join('') +
+        '<td style="white-space:nowrap"><button class="btn sm" data-we="' + m.staff.indexOf(s) + '">Edit</button> <button class="btn sm danger" data-wd="' + m.staff.indexOf(s) + '">Delete</button></td></tr>').join('') +
       (staff.length ? '' : '<tr><td colspan="8" class="muted small">No workers found.</td></tr>') + '</tbody></table></div>' +
       '<p class="note">Saved straight into the <b>ManpowerList</b> tab. New workers get the next row, with your QR CODE / OT Rate / Hourly Rate formulas copied from the row above, and their QR link set to this app. ' +
-      '<b>ƒ</b> = calculated by a formula in the sheet (worked out from the daily rate).</p></div>' +
+      '<b>ƒ</b> = calculated by a formula in the sheet (worked out from the daily rate). The <b>No.</b> column counts by itself, so deleting a worker or site never gives #REF!.</p></div>' +
     '<div class="panel"><h2>Site locations <span class="pill st-done" style="text-transform:none;letter-spacing:0">' + m.sites.length + '</span>' +
       '<button class="btn dark" id="sAdd" style="margin-left:auto;text-transform:none;letter-spacing:0">+ Add site</button></h2>' +
-      '<table><thead><tr><th>No.</th><th>Site</th><th>Remarks</th><th></th></tr></thead><tbody>' +
-      m.sites.map((s, i) => '<tr><td class="tiny">' + esc(s.no) + '</td><td><b>' + esc(s.name) + '</b></td><td class="small">' + esc(s.remarks) + '</td><td style="white-space:nowrap;text-align:right"><button class="btn" data-se="' + i + '">Edit</button> <button class="btn danger" data-sd="' + i + '">Delete</button></td></tr>').join('') +
-      '</tbody></table>' +
+      '<div class="tbl-wrap"><table class="sitetbl"><thead><tr><th>No.</th><th>Site</th><th>Call sign</th><th>Remarks</th><th></th></tr></thead><tbody>' +
+      m.sites.map((s, i) => '<tr><td class="tiny">' + esc(s.no) + '</td><td><b>' + esc(s.name) + '</b></td><td>' + (s.callSign ? '<span class="csign">' + esc(s.callSign) + '</span>' : '<span class="tiny muted">—</span>') + '</td><td class="small">' + esc(s.remarks) + '</td><td style="white-space:nowrap;text-align:right"><button class="btn sm" data-se="' + i + '">Edit</button> <button class="btn sm danger" data-sd="' + i + '">Delete</button></td></tr>').join('') +
+      '</tbody></table></div>' +
       '<p class="note">Saved straight into the <b>SiteLocations</b> tab. A new site is added inside the list (with the same cost formulas as the other sites), so the totals include it. ' +
+      'Site names and call signs must be unique (spaces, dashes and capitals are ignored when checking). The <b>call sign</b> is only a short reference code (column C). ' +
       'A site with scans in the last 14 days can\'t be deleted, so its payroll isn\'t affected.</p></div>' +
   '</div>';
   $('#mq').oninput = e => { A.mq = e.target.value; renderMaster(); const n = $('#mq'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
@@ -1491,16 +1496,43 @@ function renderMaster() {
   $('#sAdd').onclick = () => editSiteRow(null);
   $$('[data-we]').forEach(b => b.onclick = () => editWorker(m.staff[+b.dataset.we]));
   $$('[data-se]').forEach(b => b.onclick = () => editSiteRow(m.sites[+b.dataset.se]));
+  $$('[data-wd]').forEach(b => b.onclick = async () => {
+    const w = m.staff[+b.dataset.wd];
+    const ok = await confirmBox('Delete "' + w.name + '"?',
+      'His row will be removed from the ManpowerList and the numbers below close up. Past scans keep his name. ' +
+      'A worker with scans in the last 14 days can\'t be deleted, so his payroll isn\'t affected.', 'Delete worker');
+    if (!ok) return;
+    b.disabled = true;
+    try { A.master = await call('deleteWorker', w.row, w.name); refreshAdminData(); renderMaster(); toast('Worker deleted'); }
+    catch (err) { b.disabled = false; toast(errMsg(err)); }
+  });
   $$('[data-sd]').forEach(b => b.onclick = async () => {
     const s = m.sites[+b.dataset.sd];
     const ok = await confirmBox('Delete "' + s.name + '"?',
       'It will be removed from the SiteLocations list and from the site dropdowns. Past scans keep this site name. ' +
-      'If any formula elsewhere in your sheet points at this site\'s row, it will show #REF!, so check the summary tables afterwards.', 'Delete site');
+      'The numbers below close up by themselves.', 'Delete site');
     if (!ok) return;
     b.disabled = true;
     try { A.master = await call('deleteSite', s.row, s.name); refreshAdminData(); renderMaster(); toast('Site deleted'); }
     catch (err) { b.disabled = false; toast(errMsg(err)); }
   });
+}
+/** Encoders: view-only list of workers (name + designation, no rates) and sites. */
+function renderMasterView(m, q) {
+  const staff = m.staff.filter(s => !q || norm(s.name).indexOf(q) >= 0 || norm(s.designation).indexOf(q) >= 0);
+  $('#tab').innerHTML = '<div class="mgrid">' +
+    '<div class="panel"><h2>Manpower <span class="pill st-done" style="text-transform:none;letter-spacing:0">' + m.staff.length + '</span>' +
+      '<input class="search" id="mq" style="margin-left:auto;width:220px;padding:6px 10px;font-size:13px;text-transform:none;letter-spacing:0" placeholder="Search name or designation" value="' + esc(A.mq || '') + '"></h2>' +
+      '<div class="tbl-wrap"><table><thead><tr><th>No.</th><th>Full name</th><th>Designation</th></tr></thead><tbody>' +
+      staff.map(s => '<tr><td class="tiny">' + esc(s.no) + '</td><td><b>' + esc(s.name) + '</b></td><td>' + esc(s.designation || '—') + '</td></tr>').join('') +
+      (staff.length ? '' : '<tr><td colspan="3" class="muted small">No workers found.</td></tr>') + '</tbody></table></div></div>' +
+    '<div class="panel"><h2>Site locations <span class="pill st-done" style="text-transform:none;letter-spacing:0">' + m.sites.length + '</span></h2>' +
+      '<div class="tbl-wrap"><table class="sitetbl"><thead><tr><th>No.</th><th>Site</th><th>Call sign</th><th>Remarks</th></tr></thead><tbody>' +
+      m.sites.map(s => '<tr><td class="tiny">' + esc(s.no) + '</td><td><b>' + esc(s.name) + '</b></td><td>' + (s.callSign ? '<span class="csign">' + esc(s.callSign) + '</span>' : '<span class="tiny muted">—</span>') + '</td><td class="small">' + esc(s.remarks) + '</td></tr>').join('') +
+      '</tbody></table></div></div>' +
+  '</div>' +
+  '<p class="note">View only. To add or change a worker or site, ask an Admin.</p>';
+  $('#mq').oninput = e => { A.mq = e.target.value; renderMaster(); const n = $('#mq'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
 }
 function editWorker(w) {
   const isNew = !w; w = w || { name: '', designation: '', rate: '', hourly: '', otRate: '' };
@@ -1529,17 +1561,18 @@ function editWorker(w) {
   });
 }
 function editSiteRow(s) {
-  const isNew = !s; s = s || { name: '', remarks: '' };
+  const isNew = !s; s = s || { name: '', callSign: '', remarks: '' };
   const ov = modal('<h3 style="font-size:18px">' + (isNew ? 'Add site' : 'Edit site') + '</h3><div style="text-align:left">' +
     '<label class="field"><span>Site name</span><input id="sN" value="' + esc(s.name) + '" placeholder="e.g. B2 L5 AMAIA"></label>' +
     (isNew ? '' : '<p class="tiny" style="margin:4px 0 0">Renaming doesn\'t change past scans. They stay under the old site name.</p>') +
+    '<label class="field"><span>Site call sign <small class="muted">(short reference code, optional)</small></span><input id="sC" value="' + esc(s.callSign || '') + '" placeholder="e.g. AM-01" style="text-transform:uppercase" maxlength="20"></label>' +
     '<label class="field"><span>Remarks</span><input id="sR" value="' + esc(s.remarks) + '"></label></div>' +
     '<div class="ov-actions"><button data-a="0">Cancel</button><button class="primary" data-a="1">Save</button></div>');
   ov.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.a === '0') return ov.remove();
     b.disabled = true;
-    try { A.master = await call('saveSite', { row: s.row, name: $('#sN', ov).value, remarks: $('#sR', ov).value }); refreshAdminData(); ov.remove(); renderMaster(); toast(isNew ? 'Site added' : 'Site saved'); }
+    try { A.master = await call('saveSite', { row: s.row, name: $('#sN', ov).value, callSign: $('#sC', ov).value, remarks: $('#sR', ov).value }); refreshAdminData(); ov.remove(); renderMaster(); toast(isNew ? 'Site added' : 'Site saved'); }
     catch (err) { b.disabled = false; toast(errMsg(err)); }
   });
 }
@@ -1553,7 +1586,7 @@ function renderSettings() {
   const links = [['Supervisor dashboard', base + '?admin=1'], ['ARMM scanner (for encoders)', base]];
   const users = A.users || [];
   $('#tab').innerHTML = '<div class="panel"><h2>Users <button class="btn dark" id="uAdd" style="margin-left:auto;text-transform:none;letter-spacing:0">+ Add user</button></h2>' +
-    '<p class="small muted" style="margin:0 0 10px"><b>Encoder</b>: records scans (optionally only for certain sites) and sees Today, Week and QR badges. <b>Admin</b>: everything, including Payroll and Settings. Every scan saves who recorded it.</p>' +
+    '<p class="small muted" style="margin:0 0 10px"><b>Encoder</b>: records scans (optionally only for certain sites) and sees Today, Week, Maintenance (view only, no rates) and QR badges. <b>Admin</b>: everything, including Payroll and Settings. Every scan saves who recorded it.</p>' +
     '<div class="tbl-wrap"><table><thead><tr><th>Username</th><th>Name</th><th>Role</th><th>Sites</th><th>Status</th><th>Last sign-in</th><th></th></tr></thead><tbody>' +
     users.map((u, i) => '<tr><td><b>' + esc(u.username) + '</b></td><td>' + esc(u.name) + '</td><td>' + esc(u.role) + '</td><td class="small">' + (u.sites && u.sites.length ? esc(u.sites.join(', ')) : '<span class="muted">All sites</span>') + '</td>' +
       '<td>' + (u.active ? '<span class="pill st-onsite"><span class="dot"></span>Active</span>' : '<span class="pill st-absent"><span class="dot"></span>Disabled</span>') + '</td>' +
@@ -1700,6 +1733,7 @@ const Demo = (() => {
     ['Paolo Garcia', 'Carpenter'], ['Rodel Navarro', 'Site Worker 2'], ['Edwin Flores', 'Painter'], ['Christian Torres', 'Mason'],
     ['Lito Fernandez', 'Site Worker 1'], ['Gina Lopez', 'Office'], ['Jayson Cruz', 'Electrician'], ['Ronald Pascual', 'Painter']];
   const SITES = ['B4L13_MONTEBELLO', 'PASCAM TAPAWAN', 'OFFICE / ADMIN', 'ALTA MONTE', 'ALTEZZA -DEPARO', 'B3-4A_MONTEBELLO'];
+  const CALLSIGN = { 'B4L13_MONTEBELLO': 'MB-13', 'PASCAM TAPAWAN': 'PT-01', 'ALTA MONTE': 'AM-01' };
   const HOME = [3, 3, 4, 0, 3, 4, 0, 5, 4, 5, 3, 0, 1, 2, 4, 5];
   const RATE = [800, 800, 675, 875, 800, 600, 800, 550, 800, 550, 800, 800, 550, 500, 700, 800];
   const staffFull = () => STAFF.map((s, i) => ({ no: i + 1, name: s[0], designation: s[1], rate: RATE[i],
@@ -1833,9 +1867,12 @@ const Demo = (() => {
       return subs.filter(x => x.week === s.week);
     },
     getMasterData(t) {
-      auth(t, 'Admin');
+      const me = auth(t);
+      if (me.role !== 'Admin') return { readOnly: true,
+        staff: staffFull().map((s, i) => ({ row: i + 2, no: i + 1, name: s.name, designation: s.designation })),
+        sites: SITES.map((n, i) => ({ row: i + 3, no: i + 1, name: n, callSign: CALLSIGN[n] || '', remarks: '' })) };
       return { appUrl: BOOT.appUrl, staff: staffFull().map((s, i) => Object.assign(s, { row: i + 2, link: i < 12 ? BOOT.appUrl + '?badge=demo.' + encodeURIComponent(s.name) : 'https://docs.google.com/forms/…', otFormula: true, hourlyFormula: true })),
-        sites: SITES.map((n, i) => ({ row: i + 3, no: i + 1, name: n, remarks: '' })) };
+        sites: SITES.map((n, i) => ({ row: i + 3, no: i + 1, name: n, callSign: CALLSIGN[n] || '', remarks: '' })) };
     },
     saveWorker(t, w) {
       auth(t, 'Admin');
@@ -1849,7 +1886,21 @@ const Demo = (() => {
     saveSite(t, s) {
       auth(t, 'Admin');
       if (!String(s.name || '').trim()) throw new Error('Enter the site name.');
+      const key = x => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), cs = String(s.callSign || '').trim().toUpperCase();
+      const di = SITES.findIndex((x, k) => key(x) === key(s.name) && k !== s.row - 3);
+      if (di >= 0) throw new Error('A site named "' + SITES[di] + '" is already in SiteLocations (No. ' + (di + 1) + '). Site names must be unique.');
+      const dc = cs && SITES.find((x, k) => key(CALLSIGN[x]) === key(cs) && k !== s.row - 3);
+      if (dc) throw new Error('Call sign "' + cs + '" is already used by "' + dc + '".');
       if (s.row) SITES[s.row - 3] = s.name.trim(); else SITES.splice(SITES.length - 1, 0, s.name.trim());
+      CALLSIGN[s.name.trim()] = cs;
+      return this.getMasterData(t);
+    },
+    deleteWorker(t, row, name) {
+      auth(t, 'Admin');
+      const i = row - 2;
+      if (!STAFF[i] || STAFF[i][0] !== name) throw new Error('That worker has moved or changed. Refresh the page and try again.');
+      if (recs.some(r => r.name === name && r.ts > Date.now() - 14 * 864e5)) throw new Error(name + ' has scans in the last 14 days, so he can\'t be deleted yet. Delete him after his payroll is finished.');
+      STAFF.splice(i, 1); RATE.splice(i, 1); HOME.splice(i, 1);
       return this.getMasterData(t);
     },
     deleteSite(t, row, name) {
