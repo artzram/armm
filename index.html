@@ -387,7 +387,18 @@
     .pd-tbl .num{text-align:right}
     .pd-tbl tfoot td{font-weight:800;border-top:1.5px solid #333}
     .pd-tbl tr.sub td{font-size:9px;color:#555;padding-left:16px}
-    .pd-net td{height:30px}
+    .pd-net td{height:34px;vertical-align:middle}
+    .pd-net th.sigh{width:22%}
+    .pd-net td.sig{min-width:190px;width:22%;border-bottom:1px solid #777}
+    .pd-small{font-size:8.5px;color:#555;font-weight:400}
+    .pd-page{min-height:180mm;position:relative}
+    .pd-foot{display:flex;gap:14px;margin-top:10px;break-inside:avoid;page-break-inside:avoid}
+    .pd-foot .pd-cash{flex:0 0 260px;border:1.5px solid #0F75BC;border-radius:4px;align-self:flex-start}
+    .pd-foot .pd-cash .pd-sumtitle{background:#e6f4fd}
+    .pd-foot .pd-cost{flex:1;align-self:flex-start;border:1px solid #bbb;border-radius:4px}
+    .pd-foot .pd-cost .pd-sum{border-top:0}
+    .pd-sign4{gap:24px}
+    .pd-pfoot{font-size:8px;color:#888;text-align:right;margin-top:8px}
     .pd-net td.sig{min-width:160px;border-bottom:1px solid #999}
     .pd-sumwrap{margin:8px 0 0 auto;width:330px;page-break-inside:avoid;border:1px solid #bbb;border-radius:4px}
     .pd-sumtitle{font-size:10px;font-weight:800;background:#f3f4f6;padding:4px 8px;border-bottom:1px solid #bbb}
@@ -1341,7 +1352,10 @@ function payrollRows() {
     const siteDays = {};
     cells.forEach(c => { if (c && c.site) siteDays[c.site] = (siteDays[c.site] || 0) + (c.days || 0.01); });
     const mainSite = Object.keys(siteDays).sort((a, b) => siteDays[b] - siteDays[a])[0] || '';
-    const t = { days: sum('days'), hours: sum('hours'), pay: sum('pay'), apprOt: sum('apprOt'), otPay: sum('otPay'), adj: wa.amount, note: wa.note, adjSite: wa.site || '', mainSite };
+    // latest IN of the week (any day) → the site where he is now; used to decide where he is paid
+    const lastIn = cells.reduce((acc, c) => { (c && c.recs ? c.recs : []).forEach(r => { if (r.type === 'IN' && (!acc || r.ts > acc.ts)) acc = r; }); return acc; }, null);
+    const t = { days: sum('days'), hours: sum('hours'), pay: sum('pay'), apprOt: sum('apprOt'), otPay: sum('otPay'), adj: wa.amount, note: wa.note, adjSite: wa.site || '', mainSite,
+      paySite: lastIn ? lastIn.site : (mainSite || wa.site || ''), lastIn };
     t.total = Math.round((t.pay + t.otPay + t.adj) * 100) / 100;            // gross
     const gv = govCalc(st), worked = t.pay + t.otPay > 0;                   // deductions only in weeks with pay
     t.ded = worked ? gv.weekly : { sss: 0, ph: 0, hdmf: 0, total: 0 };
@@ -1450,11 +1464,11 @@ function printMenu(rows, days) {
   const choice = (v, t, d) => '<label class="pchoice"><input type="radio" name="pk" value="' + v + '"' + (opt.kind === v ? ' checked' : '') + '><span><b>' + t + '</b><br><span class="tiny">' + d + '</span></span></label>';
   const ov = modal('<h3 style="font-size:18px">Print</h3><div style="text-align:left">' +
     choice('payroll', 'Payroll – all workers', 'One table of every worker: days, pay, OT, adjustments, gross, SSS / PhilHealth / Pag-IBIG, net pay and a signature column.') +
-    choice('sites', 'Combined by site', 'A section for each site with the workers who worked there, and the site\'s summary at the bottom of its section.') +
+    choice('sites', 'Payout sheets by site', 'One page per site to hand out pay: each worker paid there with gross, SSS / PhilHealth / Pag-IBIG, net pay and a signature line, and the site\'s summary at the bottom of the page.') +
     choice('summary', 'Site summaries only', 'Just the summary of each site: workers, days, labour, OT, adjustments, subcontractors and total.') +
     '<div id="pSiteOpts" class="pchoice-sub">' +
-      '<label class="chk1"><input type="checkbox" id="pNet"' + (opt.net ? ' checked' : '') + '> Add a net pay &amp; signature sheet at the end</label>' +
-      '<label class="chk1"><input type="checkbox" id="pPage"' + (opt.pageEach ? ' checked' : '') + '> Start each site on a new page</label></div></div>' +
+      '<span class="tiny">Each worker is listed once, on the page of the site of his <b>latest time-in</b> this week (where he is now), with his whole week\'s pay. Other sites he worked at are noted under his name.</span>' +
+      '<label class="chk1"><input type="checkbox" id="pAll"' + (opt.allPage !== false ? ' checked' : '') + '> Add an all-sites summary page at the end</label></div></div>' +
     '<div class="ov-actions"><button data-a="0">Cancel</button><button class="primary" data-a="1">Print</button></div>');
   ov.querySelector('.ov-card').style.maxWidth = '480px';
   const sync = () => { $('#pSiteOpts', ov).style.display = $('input[name=pk]:checked', ov).value === 'sites' ? '' : 'none'; };
@@ -1463,7 +1477,7 @@ function printMenu(rows, days) {
     const b = e.target.closest('button'); if (!b) return;
     ov.remove();
     if (b.dataset.a !== '1') return;
-    opt.kind = $('input[name=pk]:checked', ov).value; opt.net = $('#pNet', ov).checked; opt.pageEach = $('#pPage', ov).checked;
+    opt.kind = $('input[name=pk]:checked', ov).value; opt.allPage = $('#pAll', ov).checked;
     if (opt.kind === 'payroll') return setTimeout(() => window.print(), 50);
     printDoc(opt.kind === 'sites' ? bySiteDoc(rows, days, opt) : siteSummariesDoc(rows, days));
   });
@@ -1488,8 +1502,17 @@ function bySiteData(rows) {
     Object.keys(per).forEach(k => { const x = per[k], S = get(k); x.gross = round2(x.pay + x.otPay + x.adj); S.workers.push(x); ['days', 'pay', 'apprOt', 'otPay', 'adj'].forEach(f => { S[f] += x[f]; }); });
   });
   (A.pay.subcons || []).forEach(x => { const S = get(x.site); S.subs.push(x); S.subcon += x.amount; });
+  // Payout: each worker is paid once, at the site of his latest IN this week (whole week's pay)
+  rows.forEach(r => {
+    if (!(r.t.total || r.t.ded.total)) return;
+    const site = r.t.paySite || '(no site)', S = get(site);
+    const sd = {}; r.cells.forEach(c => { if (c && c.site && c.days) sd[c.site] = (sd[c.site] || 0) + c.days; });
+    const also = Object.keys(sd).filter(k => norm(k) !== norm(site)).map(k => k + ' (' + fmtH(sd[k]) + ' d)');
+    (S.payees = S.payees || []).push({ r, also });
+  });
   const order = (A.pay.sites || []).map(norm);
-  return Object.values(m).map(S => Object.assign(S, { labour: S.pay + S.otPay, total: round2(S.pay + S.otPay + S.adj + S.subcon) }))
+  return Object.values(m).map(S => Object.assign(S, { payees: S.payees || [], labour: S.pay + S.otPay, total: round2(S.pay + S.otPay + S.adj + S.subcon),
+    cash: round2((S.payees || []).reduce((x, p) => x + p.r.t.net, 0)) }))
     .sort((a, b) => { const ia = order.indexOf(norm(a.site)), ib = order.indexOf(norm(b.site)); return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib); });
 }
 function printHead(title, days) {
@@ -1503,38 +1526,52 @@ function siteSummaryBox(S) {
     line('Workers', S.workers.length) + line('Days worked', fmtH(S.days)) + line('Day pay', peso(S.pay)) +
     line('Approved OT' + (S.apprOt ? ' (' + fmtH(S.apprOt) + ' h)' : ''), S.otPay ? peso(S.otPay) : '–') + line('Adjustments', S.adj ? peso(S.adj) : '–') +
     (S.subs.length ? S.subs.map(x => line('Subcontractor · ' + esc(x.contractor) + (x.note ? ' <span class="tiny">(' + esc(x.note) + ')</span>' : ''), peso(x.amount))).join('') : line('Subcontractors', '–')) +
-    line('<b>Site total</b>', '<b>' + peso(S.total) + '</b>', true) + '</tbody></table>';
+    line('<b>Site cost total</b>', '<b>' + peso(S.total) + '</b>', true) + '</tbody></table>';
 }
-function grandSummaryTable(list) {
+function grandSummaryTable(list, single) {
   const sum = f => list.reduce((s, x) => s + x[f], 0);
   return '<table class="pd-tbl"><thead><tr><th>Site</th><th class="num">Workers</th><th class="num">Days</th><th class="num">Day pay</th><th class="num">OT pay</th><th class="num">Adjustments</th><th class="num">Subcontractors</th><th class="num">Total</th></tr></thead><tbody>' +
     list.map(S => '<tr><td><b>' + esc(S.site) + '</b></td><td class="num">' + S.workers.length + '</td><td class="num">' + fmtH(S.days) + '</td><td class="num">' + peso(S.pay) + '</td><td class="num">' + (S.otPay ? peso(S.otPay) : '–') +
       '</td><td class="num">' + (S.adj ? peso(S.adj) : '–') + '</td><td class="num">' + (S.subcon ? peso(S.subcon) : '–') + '</td><td class="num"><b>' + peso(S.total) + '</b></td></tr>' +
       S.subs.map(x => '<tr class="sub"><td colspan="6">↳ ' + esc(x.contractor) + (x.note ? ' · ' + esc(x.note) : '') + '</td><td class="num">' + peso(x.amount) + '</td><td></td></tr>').join('')).join('') +
-    '</tbody><tfoot><tr><td>Grand total</td><td class="num"></td><td class="num">' + fmtH(sum('days')) + '</td><td class="num">' + peso(sum('pay')) + '</td><td class="num">' + peso(sum('otPay')) +
-    '</td><td class="num">' + peso(sum('adj')) + '</td><td class="num">' + peso(sum('subcon')) + '</td><td class="num">' + peso(sum('total')) + '</td></tr></tfoot></table>';
+    '</tbody>' + (single ? '' : '<tfoot><tr><td>Grand total</td><td class="num"></td><td class="num">' + fmtH(sum('days')) + '</td><td class="num">' + peso(sum('pay')) + '</td><td class="num">' + peso(sum('otPay')) +
+    '</td><td class="num">' + peso(sum('adj')) + '</td><td class="num">' + peso(sum('subcon')) + '</td><td class="num">' + peso(sum('total')) + '</td></tr></tfoot>') + '</table>';
 }
 function bySiteDoc(rows, days, opt) {
-  const list = bySiteData(rows);
-  const sec = (S, i) => '<section class="pd-site' + (opt.pageEach && i ? ' pd-break' : '') + '"><h2>' + esc(S.site) + '</h2>' +
-    (S.workers.length ? '<table class="pd-tbl"><thead><tr><th>#</th><th>Name</th><th>Designation</th><th class="num">Days</th><th class="num">Day pay</th><th class="num">Appr OT</th><th class="num">OT pay</th><th class="num">Adj.</th><th class="num">Gross (this site)</th></tr></thead><tbody>' +
-      S.workers.map((x, k) => '<tr><td>' + (k + 1) + '</td><td><b>' + esc(x.st.name) + '</b></td><td>' + esc(x.st.designation || '') + '</td><td class="num">' + fmtH(x.days) + '</td><td class="num">' + peso(x.pay) +
-        '</td><td class="num">' + (x.apprOt ? fmtH(x.apprOt) : '–') + '</td><td class="num">' + (x.otPay ? peso(x.otPay) : '–') + '</td><td class="num">' + (x.adj ? peso(x.adj) : '–') + '</td><td class="num"><b>' + peso(x.gross) + '</b></td></tr>').join('') +
-      '</tbody></table>' : '<p class="tiny">No workers this week – subcontractor fees only.</p>') +
-    '<div class="pd-sumwrap"><div class="pd-sumtitle">' + esc(S.site) + ' – summary</div>' + siteSummaryBox(S) + '</div></section>';
-  const net = rows.filter(r => r.t.total || r.t.ded.total);
-  const netSheet = !opt.net ? '' : '<section class="pd-break"><h2>Net pay &amp; signatures</h2><table class="pd-tbl pd-net"><thead><tr><th>#</th><th>Name</th><th class="num">Gross</th><th class="num">SSS</th><th class="num">PhilHealth</th><th class="num">Pag-IBIG</th><th class="num">Net pay</th><th>Signature</th></tr></thead><tbody>' +
-    net.map((r, k) => '<tr><td>' + (k + 1) + '</td><td><b>' + esc(r.st.name) + '</b></td><td class="num">' + peso(r.t.total) + '</td>' + AGENCIES.map(a => '<td class="num">' + (r.t.ded[a[0]] ? peso(r.t.ded[a[0]]) : '–') + '</td>').join('') +
-      '<td class="num"><b>' + peso(r.t.net) + '</b></td><td class="sig"></td></tr>').join('') +
-    '</tbody><tfoot><tr><td></td><td>Totals</td><td class="num">' + peso(net.reduce((s, r) => s + r.t.total, 0)) + '</td>' + AGENCIES.map(a => '<td class="num">' + peso(net.reduce((s, r) => s + r.t.ded[a[0]], 0)) + '</td>').join('') +
-    '<td class="num">' + peso(net.reduce((s, r) => s + r.t.net, 0)) + '</td><td></td></tr></tfoot></table></section>';
-  return printHead('Payroll by site', days) + list.map(sec).join('') +
-    '<section class="pd-site pd-all' + (opt.pageEach ? ' pd-break' : '') + '"><h2>All sites</h2>' + grandSummaryTable(list) + '</section>' + netSheet + signBlock();
+  const list = bySiteData(rows).filter(S => S.payees.length || S.subs.length);
+  const range = esc(fmtDay(days[0], { day: 'numeric', month: 'short' })) + ' – ' + esc(fmtDay(days[6], { day: 'numeric', month: 'short', year: 'numeric' }));
+  const page = (S, i) => {
+    const P = S.payees, sum = f => P.reduce((x, p) => x + f(p.r), 0);
+    return '<section class="pd-page' + (i ? ' pd-break' : '') + '">' + printHead('Payout sheet · ' + S.site, days) +
+      (P.length ? '<table class="pd-tbl pd-net"><thead><tr><th>#</th><th>Name</th><th class="num">Days</th><th class="num">Day pay</th><th class="num">OT pay</th><th class="num">Adj.</th><th class="num">Gross</th>' +
+        AGENCIES.map(a => '<th class="num">' + a[1] + '</th>').join('') + '<th class="num">Net pay</th><th class="sigh">Signature</th></tr></thead><tbody>' +
+        P.map((p, k) => { const r = p.r; return '<tr><td>' + (k + 1) + '</td><td><b>' + esc(r.st.name) + '</b><br><span class="pd-small">' + esc(r.st.designation || '') +
+          (r.t.lastIn ? ' · last IN ' + esc(fmtDay(r.t.lastIn.day, { weekday: 'short' })) + ' ' + esc(to12(r.t.lastIn.time)) : '') +
+          (p.also.length ? ' · also: ' + esc(p.also.join(', ')) : '') + '</span></td><td class="num">' + fmtH(r.t.days) + '</td><td class="num">' + peso(r.t.pay) + '</td><td class="num">' + (r.t.otPay ? peso(r.t.otPay) : '–') +
+          '</td><td class="num">' + (r.t.adj ? peso(r.t.adj) : '–') + '</td><td class="num">' + peso(r.t.total) + '</td>' + AGENCIES.map(a => '<td class="num">' + (r.t.ded[a[0]] ? peso(r.t.ded[a[0]]) : '–') + '</td>').join('') +
+          '<td class="num"><b>' + peso(r.t.net) + '</b></td><td class="sig"></td></tr>'; }).join('') +
+        '</tbody><tfoot><tr><td></td><td>Totals · ' + P.length + ' worker' + (P.length === 1 ? '' : 's') + '</td><td class="num">' + fmtH(sum(r => r.t.days)) + '</td><td class="num">' + peso(sum(r => r.t.pay)) + '</td><td class="num">' + peso(sum(r => r.t.otPay)) +
+          '</td><td class="num">' + peso(sum(r => r.t.adj)) + '</td><td class="num">' + peso(sum(r => r.t.total)) + '</td>' + AGENCIES.map(a => '<td class="num">' + peso(sum(r => r.t.ded[a[0]])) + '</td>').join('') +
+          '<td class="num">' + peso(S.cash) + '</td><td></td></tr></tfoot></table>'
+        : '<p class="pd-small">No workers are paid at this site this week (subcontractor fees only).</p>') +
+      '<div class="pd-foot"><div class="pd-cost"><div class="pd-sumtitle">' + esc(S.site) + ' – site summary</div>' + grandSummaryTable([S], true) + '</div>' +
+        '<div class="pd-cash"><div class="pd-sumtitle">Cash to release</div><table class="pd-sum"><tbody>' +
+        '<tr><td>Gross pay (' + P.length + ' worker' + (P.length === 1 ? '' : 's') + ')</td><td class="num">' + peso(sum(r => r.t.total)) + '</td></tr>' +
+        '<tr><td>Less SSS / PhilHealth / Pag-IBIG</td><td class="num">' + peso(-sum(r => r.t.ded.total)) + '</td></tr>' +
+        '<tr class="tot"><td><b>Cash to release</b></td><td class="num"><b>' + peso(S.cash) + '</b></td></tr></tbody></table></div></div>' +
+      '<div class="pd-sign pd-sign4"><div><span></span>Prepared by</div><div><span></span>Checked by</div><div><span></span>Approved by</div><div><span></span>Released by / date</div></div>' +
+      '<div class="pd-pfoot">ARMM · ' + esc(S.site) + ' · week ' + range + '</div></section>';
+  };
+  const all = opt.allPage === false ? '' : '<section class="pd-page pd-break">' + printHead('All sites – summary', days) +
+    '<table class="pd-tbl"><thead><tr><th>Site</th><th class="num">Workers paid</th><th class="num">Gross pay</th><th class="num">Deductions</th><th class="num">Cash to release</th></tr></thead><tbody>' +
+    list.map(S => '<tr><td><b>' + esc(S.site) + '</b></td><td class="num">' + S.payees.length + '</td><td class="num">' + peso(S.payees.reduce((x, p) => x + p.r.t.total, 0)) + '</td><td class="num">' + peso(S.payees.reduce((x, p) => x + p.r.t.ded.total, 0)) + '</td><td class="num"><b>' + peso(S.cash) + '</b></td></tr>').join('') +
+    '</tbody><tfoot><tr><td>Total</td><td class="num">' + list.reduce((x, S) => x + S.payees.length, 0) + '</td><td class="num">' + peso(list.reduce((x, S) => x + S.payees.reduce((y, p) => y + p.r.t.total, 0), 0)) + '</td><td class="num">' +
+    peso(list.reduce((x, S) => x + S.payees.reduce((y, p) => y + p.r.t.ded.total, 0), 0)) + '</td><td class="num">' + peso(list.reduce((x, S) => x + S.cash, 0)) + '</td></tr></tfoot></table>' +
+    '<h2 style="margin-top:14px">Site cost (labour by days worked at each site, adjustments, subcontractors)</h2>' + grandSummaryTable(list) + signBlock() + '</section>';
+  return list.map(page).join('') + all;
 }
 function siteSummariesDoc(rows, days) {
-  const list = bySiteData(rows);
-  return printHead('Site summaries', days) + '<div class="pd-grid">' + list.map(S => '<div class="pd-sumwrap"><div class="pd-sumtitle">' + esc(S.site) + '</div>' + siteSummaryBox(S) + '</div>').join('') + '</div>' +
-    '<section class="pd-site pd-all"><h2>All sites</h2>' + grandSummaryTable(list) + '</section>' + signBlock();
+  return printHead('Site summaries', days) + '<section class="pd-site pd-all"><h2>All sites</h2>' + grandSummaryTable(bySiteData(rows)) + '</section>' + signBlock();
 }
 
 /* ---------- Remittances: monthly SSS / PhilHealth / Pag-IBIG per agency ---------- */
