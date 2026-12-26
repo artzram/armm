@@ -471,11 +471,15 @@
   .ochips{display:flex;flex-wrap:wrap;gap:6px}
   .ochip{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:6px 11px;font-size:13px;font-weight:600;color:var(--ink)}
   .ochip.on{background:var(--brand);border-color:var(--brand);color:#fff}
-  .oftbl td{vertical-align:top}
+  .oftbl td{vertical-align:top;white-space:normal}
+  .oftbl td.tnum{white-space:nowrap}
   tr.ofwait td{background:#fffbeb}
   .oftbl td.ofchk{min-width:180px;max-width:280px}
-  .oftbl td.ofact{white-space:nowrap;width:1%}
+  .oftbl td.ofact{width:1%;min-width:96px}
+  .oftbl td.ofact .btn{margin:0 0 4px}
   .oftbl{font-size:13.5px}
+  .ofot{margin-top:6px}
+  .ofot input{width:62px;padding:3px 5px;border:1.5px solid var(--line);border-radius:6px}
   .oflag{display:inline-block;white-space:normal;background:var(--warn-bg);color:var(--warn);border-radius:6px;padding:2px 7px;font-weight:600;margin:1px 0}
 </style>
 </head>
@@ -2866,7 +2870,7 @@ function renderOffice() {
         '<td class="tnum">' + esc(r.in ? to12(r.in) : '—') + '</td><td class="tnum">' + esc(r.out ? to12(r.out) : '—') + '</td><td class="small">' + esc(mins(r.lateMin)) + '</td><td class="small">' + esc(r.present && r.out ? mins(r.undertimeMin) : '—') + '</td>' +
         '<td class="small">' + r.scans.map(s => '<div>' + esc(s.type) + ' ' + esc(s.time12) + ' · ' + esc(who(s, r)) + (s.status === 'rejected' ? ' <b style="color:var(--out)">rejected</b>' : '') +
           (s.photo ? ' <a href="#" data-photo="' + s.row + '" title="View selfie">📷</a>' : '') + '</div>').join('') + '</td>' +
-        '<td class="small ofchk">' + check + '</td><td class="ofact">' +
+        '<td class="small ofchk">' + check + (r.otRawHours > 0 || r.otHours > 0 ? '<div class="ofot">OT ' + esc(fmtH(+r.otRawHours) === '–' ? '0' : fmtH(+r.otRawHours)) + ' h recorded · approved <input type="number" min="0" max="16" step="0.25" value="' + esc(+r.otHours || '') + '" data-ot="' + i + '" placeholder="0"> h <button class="btn sm" data-ots="' + i + '">Save</button></div>' : '') + '</td><td class="ofact">' +
         (pend.length ? '<button class="btn dark sm" data-ok="' + i + '">Approve</button> <button class="btn sm" data-no="' + i + '">Reject</button> ' : '') +
         '<button class="btn sm" data-fix="' + i + '">Fix</button></td></tr>';
     }).join('') : '<tr><td colspan="10" class="small muted">No office staff yet. Tick “Takes attendance in ARMM” on users in AR4Z Central.</td></tr>') +
@@ -2897,6 +2901,12 @@ function renderOffice() {
   $$('[data-fix]').forEach(b => b.onclick = () => {
     const r = d.rows[+b.dataset.fix];
     openTimeEntries(r.name, d.day, r.scans.filter(s => s.status !== 'rejected'), async () => { A.off = await call('getOfficeDay', d.day); renderOffice(); return (A.off.rows.find(x => x.name === r.name) || { scans: [] }).scans.filter(s => s.status !== 'rejected'); });
+  });
+  $$('[data-ots]').forEach(b => b.onclick = async () => {
+    const r = d.rows[+b.dataset.ots], v = +($('[data-ot="' + b.dataset.ots + '"]').value || 0);
+    b.disabled = true;
+    try { await call('approveOfficeOT', r.name, d.day, v, ''); toast(v ? 'OT approved: ' + v + ' h' : 'No OT'); go(d.day); }
+    catch (e) { b.disabled = false; toast(errMsg(e)); }
   });
   $$('[data-photo]').forEach(a => a.onclick = async e => {
     e.preventDefault();
