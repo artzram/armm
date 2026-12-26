@@ -2671,7 +2671,7 @@ const Demo = (() => {
 // Office staff come from AR4Z Central. They time in on their own phone (selfie + location) or at the office kiosk, or are
 // scanned on site. Unusual entries wait for HR or Admin. Their time is charged to Office; AR4Z Central takes the daily
 // time records every night and ARAS does their payroll.
-const canApprove = () => !!(CFG.office && S.user && (S.user.role === 'Admin' || S.user.hr));
+const canApprove = () => !!(CFG.office && S.user && (S.user.role === 'Admin' || S.user.role === 'Manager' || S.user.hr));   // can see the Office view (approvals are done in AR4Z Central)
 const isOffice = () => !!(CFG.office && S.user && S.user.office);
 const M = { d: null, pos: null, locating: false, busy: false };
 const kmText = m => m == null ? '' : m >= 1000 ? (Math.round(m / 100) / 10) + ' km' : Math.round(m) + ' m';
@@ -2853,13 +2853,14 @@ function renderOffice() {
   const pendIds = [].concat(...d.rows.map(r => r.scans.filter(s => s.status === 'pending').map(s => s.row)));
   const who = (s, r) => s.by === r.username ? (s.flag && /Own badge/.test(s.flag) ? 'Own badge scan' : 'Self' + (s.dist != null ? ' · ' + kmText(s.dist) : '')) : (s.by ? s.by : '—');
   const mins = m => m ? (m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + ' min') : '—';
-  $('#tab').innerHTML = '<div class="panel"><h2>Office attendance <span class="ro-note" style="text-transform:none;letter-spacing:0">Approved records go to AR4Z Central every night at 11:00 PM</span></h2>' +
+  $('#tab').innerHTML = '<div class="panel"><h2>Office attendance <span class="ro-note" style="text-transform:none;letter-spacing:0">View only · approve in AR4Z Central</span></h2>' +
+    '<div class="msg ok" style="margin:0 0 10px">Approvals, fixes and OT for office staff are done in <b>AR4Z Central → Attendance approvals</b>. Approved records go to Central and ARAS every night at 11:00 PM.</div>' +
     '<div class="bar"><button class="btn" id="ofPrev">‹</button><input type="date" id="ofDay" value="' + esc(d.day) + '" max="' + esc(d.today) + '"><button class="btn" id="ofNext">›</button>' +
     '<button class="btn" id="ofToday">Today</button><button class="btn" id="ofReload">Refresh</button>' +
     '<span style="margin-left:auto" class="small">' + (pendIds.length ? '<b style="color:#b45309">' + pendIds.length + ' waiting for approval</b>' : '<span style="color:var(--in)">Nothing waiting</span>') + '</span></div>' +
     (d.office.set ? '' : '<div class="msg warn">The office location is not set yet, so phone time-ins can\'t be checked. ' + (roleIs('Admin') ? 'Set it in <b>Settings → Office location</b>.' : 'Ask an Admin to set it in Settings → Office location.') + '</div>') +
     (d.waiting.length ? '<div class="msg warn">Still waiting from earlier days: ' + d.waiting.map(w => '<a href="#" data-of-day="' + esc(w.day) + '">' + esc(fmtDay(w.day)) + ' · ' + esc(w.name) + ' ' + esc(w.type) + '</a>').join(', ') + '</div>' : '') +
-    '<div class="tbl-wrap"><table class="oftbl"><thead><tr><th>Employee</th><th>Pay</th><th>Where</th><th>IN</th><th>OUT</th><th>Late</th><th>Undertime</th><th>Recorded by</th><th>Check</th><th></th></tr></thead><tbody>' +
+    '<div class="tbl-wrap"><table class="oftbl"><thead><tr><th>Employee</th><th>Pay</th><th>Where</th><th>IN</th><th>OUT</th><th>Late</th><th>Undertime</th><th>Recorded by</th><th>Check</th></tr></thead><tbody>' +
     (d.rows.length ? d.rows.map((r, i) => {
       const pend = r.scans.filter(s => s.status === 'pending');
       const outS = r.scans.filter(s => s.dist != null && /Outside|Field/.test(s.flag || ''));
@@ -2870,14 +2871,11 @@ function renderOffice() {
         '<td class="tnum">' + esc(r.in ? to12(r.in) : '—') + '</td><td class="tnum">' + esc(r.out ? to12(r.out) : '—') + '</td><td class="small">' + esc(mins(r.lateMin)) + '</td><td class="small">' + esc(r.present && r.out ? mins(r.undertimeMin) : '—') + '</td>' +
         '<td class="small">' + r.scans.map(s => '<div>' + esc(s.type) + ' ' + esc(s.time12) + ' · ' + esc(who(s, r)) + (s.status === 'rejected' ? ' <b style="color:var(--out)">rejected</b>' : '') +
           (s.photo ? ' <a href="#" data-photo="' + s.row + '" title="View selfie">📷</a>' : '') + '</div>').join('') + '</td>' +
-        '<td class="small ofchk">' + check + (r.otRawHours > 0 || r.otHours > 0 ? '<div class="ofot">OT ' + esc(fmtH(+r.otRawHours) === '–' ? '0' : fmtH(+r.otRawHours)) + ' h recorded · approved <input type="number" min="0" max="16" step="0.25" value="' + esc(+r.otHours || '') + '" data-ot="' + i + '" placeholder="0"> h <button class="btn sm" data-ots="' + i + '">Save</button></div>' : '') + '</td><td class="ofact">' +
-        (pend.length ? '<button class="btn dark sm" data-ok="' + i + '">Approve</button> <button class="btn sm" data-no="' + i + '">Reject</button> ' : '') +
-        '<button class="btn sm" data-fix="' + i + '">Fix</button></td></tr>';
-    }).join('') : '<tr><td colspan="10" class="small muted">No office staff yet. Tick “Takes attendance in ARMM” on users in AR4Z Central.</td></tr>') +
+        '<td class="small ofchk">' + check + (r.otRawHours > 0 || r.otHours > 0 ? '<div class="ofot">OT ' + esc(fmtH(+r.otRawHours) === '–' ? '0' : fmtH(+r.otRawHours)) + ' h recorded · <b>' + esc(+r.otHours ? fmtH(+r.otHours) + ' h approved' : 'not approved yet') + '</b></div>' : '') + '</td></tr>';
+    }).join('') : '<tr><td colspan="9" class="small muted">No office staff yet. Tick “Takes attendance in ARMM” on users in AR4Z Central.</td></tr>') +
     '</tbody></table></div>' +
-    (pendIds.length ? '<p style="text-align:right;margin:12px 0 0"><button class="btn dark" id="ofAll">Approve all ' + pendIds.length + ' waiting</button></p>' : '') +
-    '<p class="tiny" style="margin-top:10px">Waiting (⚑): outside the office, own-badge scan, manual entry by a Manager, or no selfie / location. Approve or reject them within the day. ' +
-    'A rejected scan doesn\'t count. Days with something still waiting are held and go to Central the night they are approved. Use <b>Fix</b> to add a missing OUT.</p></div>';
+    '<p class="tiny" style="margin-top:10px">Waiting (⚑): outside the office, own-badge scan, manual entry by a Manager, or no selfie / location. HR or Admin approve or reject them in AR4Z Central within the day. ' +
+    'A rejected scan doesn\'t count. Days with something still waiting are held and go to ARAS the night they are approved.</p></div>';
   const go = day => { A.offDay = day; loadOffice(false); };
   $('#ofDay').onchange = e => e.target.value && go(e.target.value);
   $('#ofPrev').onclick = () => go(ymd(addDays(parseYmd(d.day), -1)));
